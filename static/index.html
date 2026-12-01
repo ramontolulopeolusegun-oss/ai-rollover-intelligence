@@ -341,7 +341,7 @@ async function forceScan() {
     const q = new URLSearchParams({ risk: state.risk });
     if (state.date) q.set("date", state.date);
     await api("/api/scan?" + q.toString(), { method: "POST" });
-    toast("✓ Scan complete");
+    toast("✓ Scan started — loading…");
     await loadAll();
   } catch (e) { toast("✗ " + e.message); }
   busy(false);
@@ -373,6 +373,15 @@ function factorBars(factors) {
 
 function renderPicks(data) {
   const el = document.getElementById("picks");
+  if (data.scanning) {
+    el.innerHTML = `<div class="empty" style="grid-column:1/-1">
+      <div class="big">🔎</div><div>Scanning fixtures…</div>
+      <div style="font-size:12px;margin-top:6px">The six-factor model is crunching the numbers.</div></div>`;
+    document.getElementById("acca").style.display = "none";
+    clearTimeout(window.__scanRetry);
+    window.__scanRetry = setTimeout(loadAll, 3000);
+    return;
+  }
   if (!data.picks || !data.picks.length) {
     el.innerHTML = `<div class="empty" style="grid-column:1/-1">
       <div class="big">🗓️</div><div>No fixtures scanned for this date.</div>
@@ -469,6 +478,11 @@ async function loadAll() {
     const q = new URLSearchParams({ risk: state.risk });
     if (state.date) q.set("date", state.date);
     const data = await api("/api/picks?" + q.toString());
+    if (data.scanning) {
+      renderPicks(data);
+      busy(false);
+      return;
+    }
     state.mode = data.mode;
     if (!state.date) state.date = data.date;
     document.getElementById("dateLabel").textContent = fmtDateLabel(state.date);
