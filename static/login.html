@@ -41,7 +41,7 @@
     <p class="sub">Enter your access PIN to open the dashboard.</p>
     <div class="err" id="err"></div>
     <label for="pin">Access PIN</label>
-    <input id="pin" type="password" inputmode="numeric" autocomplete="current-password"
+    <input id="pin" type="password" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="current-password"
            placeholder="••••" onkeydown="if(event.key==='Enter')go()">
     <button onclick="go()">Unlock dashboard →</button>
     <div class="hint">Default PIN: <b>rollover</b> — change it in ⚙ Settings after signing in.</div>
