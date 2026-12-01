@@ -13,6 +13,7 @@ import hmac
 import json
 import os
 import secrets
+import threading
 import time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -182,45 +183,55 @@ def build_dataset(date: str) -> dict:
     return demo_dataset(date)
 
 
-def scan_date(date: str) -> dict:
-    """Full pipeline for one date: dataset -> scoring -> (optional) h2h -> scored cache."""
-    dataset = build_dataset(date)
-    scored = [score_match(m, dataset) for m in dataset["matches"]]
+SCAN_LOCK = threading.Lock()  # single-flight: one scan at a time (memory + rate limits)
 
-    # Phase 2 (live only): budgeted H2H for leading candidates, merge any form
-    # extras the provider returns (AllSportsAPI includes recent team results),
-    # then rescore with the enriched dataset.
-    client = STATE.client
-    if client is not None and dataset["mode"] == "live" and scored:
-        prelim = sorted(scored, key=lambda s: abs(s["edge"]), reverse=True)[:6]
-        by_id = {m["id"]: m for m in dataset["matches"]}
-        for s in prelim:
-            m = by_id.get(s["match_id"])
-            if not m:
-                continue
-            info = client.fetch_h2h(m)
-            if not info:
-                continue
-            home, away = m["home"]["name"], m["away"]["name"]
-            if info.get("h2h"):
-                dataset["h2h"][(home, away)] = info["h2h"]
-            for team, rows in (info.get("form") or {}).items():
-                existing = dataset["team_history"].setdefault(team, [])
-                seen = {(r["date"], r["opponent"]) for r in existing}
-                existing.extend(r for r in rows if (r["date"], r["opponent"]) not in seen)
-                existing.sort(key=lambda r: r["date"], reverse=True)
+
+def scan_date(date: str, force: bool = True) -> dict:
+    """Full pipeline for one date: dataset -> scoring -> (optional) h2h -> scored cache.
+    Single-flight: concurrent callers serialize on SCAN_LOCK; a non-forced caller
+    finds the cache already warm once it acquires the lock."""
+    with SCAN_LOCK:
+        if not force and date in STATE.datasets:
+            return STATE.datasets[date]
+        STATE.datasets.pop(date, None)
+        STATE.scored.pop(date, None)
+        dataset = build_dataset(date)
         scored = [score_match(m, dataset) for m in dataset["matches"]]
 
-    STATE.datasets[date] = dataset
-    STATE.scored[date] = scored
-    STATE.last_scan = datetime.now(TZ).isoformat()
-    return dataset
+        # Phase 2 (live only): budgeted H2H for leading candidates, merge any form
+        # extras the provider returns (AllSportsAPI includes recent team results),
+        # then rescore with the enriched dataset.
+        client = STATE.client
+        if client is not None and dataset["mode"] == "live" and scored:
+            prelim = sorted(scored, key=lambda s: abs(s["edge"]), reverse=True)[:6]
+            by_id = {m["id"]: m for m in dataset["matches"]}
+            for s in prelim:
+                m = by_id.get(s["match_id"])
+                if not m:
+                    continue
+                info = client.fetch_h2h(m)
+                if not info:
+                    continue
+                home, away = m["home"]["name"], m["away"]["name"]
+                if info.get("h2h"):
+                    dataset["h2h"][(home, away)] = info["h2h"]
+                for team, rows in (info.get("form") or {}).items():
+                    existing = dataset["team_history"].setdefault(team, [])
+                    seen = {(r["date"], r["opponent"]) for r in existing}
+                    existing.extend(r for r in rows if (r["date"], r["opponent"]) not in seen)
+                    existing.sort(key=lambda r: r["date"], reverse=True)
+            scored = [score_match(m, dataset) for m in dataset["matches"]]
+
+        STATE.datasets[date] = dataset
+        STATE.scored[date] = scored
+        STATE.last_scan = datetime.now(TZ).isoformat()
+        return dataset
 
 
 def ensure_scanned(date: str) -> list[dict]:
     fresh = STATE.scored.get(date)
     if fresh is None:
-        scan_date(date)
+        scan_date(date, force=False)
     return STATE.scored[date]
 
 
@@ -303,6 +314,12 @@ def status() -> dict:
 def picks(date: str | None = None, risk: float | None = None) -> dict:
     date = date or today_str()
     r = STATE.settings["risk"] if risk is None else max(0.0, min(1.0, risk))
+    if date not in STATE.scored:
+        kicked = start_scan_async(date)
+        return {"date": date, "scanning": True, "scan": kicked,
+                "scan_status": STATE.scan_status, "mode": STATE.mode,
+                "last_scan": STATE.last_scan, "picks": [], "factors": [],
+                "message": "Scan in progress — results appear shortly."}
     try:
         return analysis_for(date, r)
     except Exception as exc:  # pragma: no cover
@@ -364,13 +381,30 @@ def settings(body: SettingsIn) -> dict:
     return {"ok": True, "mode": STATE.mode, "risk": STATE.settings["risk"]}
 
 
+def _scan_and_track(date: str) -> None:
+    STATE.scan_status = "scanning"
+    try:
+        scan_date(date, force=True)
+        STATE.scan_status = "idle"
+    except Exception:
+        STATE.scan_status = "error"
+
+
+def start_scan_async(date: str) -> str:
+    """Kick a scan in a daemon thread. Returns 'started' or 'busy'."""
+    if SCAN_LOCK.locked() or STATE.scan_status == "scanning":
+        return "busy"
+    STATE.scan_status = "scanning"
+    threading.Thread(target=_scan_and_track, args=(date,), daemon=True).start()
+    return "started"
+
+
 @app.post("/api/scan")
 def scan(date: str | None = None) -> dict:
     date = date or today_str()
-    STATE.scored.pop(date, None)
-    STATE.datasets.pop(date, None)
-    analysis_for(date, STATE.settings["risk"])
-    return {"ok": True, "date": date, "mode": STATE.mode, "last_scan": STATE.last_scan}
+    kicked = start_scan_async(date)
+    return {"ok": True, "date": date, "scan": kicked, "mode": STATE.mode,
+            "scan_status": STATE.scan_status, "last_scan": STATE.last_scan}
 
 
 @app.get("/api/model")
@@ -390,13 +424,10 @@ def index() -> FileResponse:
 async def _scanner_loop() -> None:
     while True:
         try:
-            STATE.scan_status = "scanning"
-            for offset in (0, 1):
-                d = (datetime.now(TZ) + timedelta(days=offset)).strftime("%Y-%m-%d")
-                STATE.datasets.pop(d, None)
-                STATE.scored.pop(d, None)
-                await asyncio.to_thread(scan_date, d)
-            STATE.scan_status = "idle"
+            d = datetime.now(TZ).strftime("%Y-%m-%d")
+            STATE.datasets.pop(d, None)
+            STATE.scored.pop(d, None)
+            await asyncio.to_thread(_scan_and_track, d)
         except Exception:
             STATE.scan_status = "error"
         await asyncio.sleep(1800)
