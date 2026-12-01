@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Rollover Intelligence</title>
+<style>
+  :root {
+    --bg: #0b0f19; --panel: #111827; --panel2: #0f1626; --border: #1f2a3d;
+    --text: #e6edf7; --muted: #8b9bb4; --dim: #5d6c84;
+    --accent: #6366f1; --accent2: #22d3ee; --good: #34d399; --warn: #fbbf24;
+    --bad: #fb7185; --chip: #1a2436;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: radial-gradient(1200px 600px at 80% -10%, #17204244, transparent), var(--bg);
+    color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    min-height: 100vh; line-height: 1.5;
+  }
+  .wrap { max-width: 1220px; margin: 0 auto; padding: 28px 22px 60px; }
+
+  /* Header */
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 22px; }
+  .logo { width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, var(--accent), var(--accent2));
+    display: grid; place-items: center; box-shadow: 0 8px 24px #6366f144; }
+  .title h1 { font-size: 22px; letter-spacing: -0.3px; }
+  .title h1 span { background: linear-gradient(90deg, var(--accent2), var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .title p { color: var(--muted); font-size: 12.5px; }
+  .badge { font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+  .badge.live { color: var(--good); border-color: #34d39955; background: #34d39914; }
+  .badge.demo { color: var(--warn); border-color: #fbbf2455; background: #fbbf2414; }
+  .spacer { flex: 1; }
+
+  /* Controls */
+  .controls { display: flex; gap: 12px; flex-wrap: wrap; align-items: center;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; margin-bottom: 18px; }
+  .datenav { display: flex; align-items: center; gap: 8px; }
+  .datenav .label { font-size: 14px; font-weight: 600; min-width: 150px; text-align: center; }
+  button, .btn {
+    background: var(--chip); color: var(--text); border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer;
+    transition: all .15s ease;
+  }
+  button:hover { border-color: var(--accent); transform: translateY(-1px); }
+  button.primary { background: linear-gradient(135deg, var(--accent), #4f46e5); border-color: transparent; }
+  button.primary:hover { box-shadow: 0 6px 18px #6366f155; }
+  .riskbox { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+  .riskbox label { font-size: 12px; color: var(--muted); }
+  input[type=range] { width: 150px; accent-color: var(--accent); }
+  .riskval { font-size: 12px; font-weight: 700; min-width: 92px; text-align: right; }
+
+  /* Settings */
+  .settings { display: none; background: var(--panel2); border: 1px solid var(--border);
+    border-radius: 14px; padding: 16px; margin-bottom: 18px; }
+  .settings.open { display: block; }
+  .settings h3 { font-size: 14px; margin-bottom: 6px; }
+  .settings p { font-size: 12.5px; color: var(--muted); margin-bottom: 10px; }
+  .settings .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  input[type=text], input[type=password] {
+    flex: 1; min-width: 260px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--text); border-radius: 10px; padding: 9px 12px; font-size: 13px; outline: none;
+  }
+  input[type=text]:focus { border-color: var(--accent); }
+
+  /* Stats */
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 22px; }
+  .stat { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; }
+  .stat .k { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .8px; }
+  .stat .v { font-size: 22px; font-weight: 700; margin-top: 2px; }
+  .stat .s { font-size: 11.5px; color: var(--muted); }
+
+  /* Section headings */
+  h2 { font-size: 15px; letter-spacing: .3px; margin: 26px 0 12px; display: flex; align-items: center; gap: 8px; }
+  h2 .line { flex: 1; height: 1px; background: var(--border); }
+  h2 .note { font-size: 11.5px; color: var(--dim); font-weight: 400; }
+
+  /* Pick cards */
+  .picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+  .pick {
+    background: linear-gradient(180deg, #141c2e, var(--panel)); border: 1px solid var(--border);
+    border-radius: 16px; padding: 18px; position: relative; overflow: hidden;
+  }
+  .pick.rank1 { border-color: #6366f166; box-shadow: 0 10px 32px #6366f122; }
+  .pick .rank { position: absolute; top: 14px; right: 16px; font-size: 30px; font-weight: 800; color: #ffffff10; }
+  .pick .comp { font-size: 11px; color: var(--accent2); font-weight: 600; text-transform: uppercase; letter-spacing: .6px; }
+  .pick .kick { font-size: 11px; color: var(--dim); margin: 2px 0 10px; }
+  .pick .match { font-size: 17px; font-weight: 700; letter-spacing: -0.2px; margin-bottom: 8px; }
+  .pick .match .vs { color: var(--dim); font-weight: 500; font-size: 13px; margin: 0 6px; }
+  .selrow { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .sel { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff;
+    font-size: 12px; font-weight: 700; padding: 6px 12px; border-radius: 999px; }
+  .conf { display: flex; align-items: center; gap: 8px; }
+  .ring { width: 52px; height: 52px; }
+  .ring text { font-size: 13px; font-weight: 700; fill: var(--text); }
+  .odds { font-size: 11.5px; color: var(--muted); }
+  .odds b { color: var(--text); }
+
+  .factors { display: flex; flex-direction: column; gap: 7px; margin: 12px 0; }
+  .frow { display: grid; grid-template-columns: 110px 1fr 42px; gap: 8px; align-items: center; }
+  .fname { font-size: 11px; color: var(--muted); }
+  .fbar { height: 6px; border-radius: 99px; background: var(--chip); position: relative; overflow: hidden; }
+  .fbar i { position: absolute; top: 0; bottom: 0; border-radius: 99px; }
+  .fbar i.pos { background: linear-gradient(90deg, #34d399, #34d39988); left: 50%; }
+  .fbar i.neg { background: linear-gradient(270deg, var(--bad), #fb718588); right: 50%; }
+  .fbar::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: #ffffff22; }
+  .fval { font-size: 11px; font-weight: 700; text-align: right; }
+  .fval.pos { color: var(--good); } .fval.neg { color: var(--bad); }
+
+  .narr { font-size: 12.5px; color: var(--muted); background: var(--panel2);
+    border-left: 3px solid var(--accent); border-radius: 8px; padding: 10px 12px; margin-top: 10px; }
+  .alts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .altchip { font-size: 10.5px; color: var(--muted); background: var(--chip); border: 1px solid var(--border);
+    border-radius: 999px; padding: 3px 9px; }
+  .edge-badge { font-size: 10.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
+  .edge-badge.up { color: var(--good); background: #34d39918; }
+  .edge-badge.down { color: var(--bad); background: #fb718518; }
+
+  /* Acca strip */
+  .acca { display: flex; gap: 18px; flex-wrap: wrap; align-items: center;
+    background: linear-gradient(90deg, #182342, var(--panel)); border: 1px solid #31407a66;
+    border-radius: 14px; padding: 14px 18px; margin-top: 14px; }
+  .acca .item .k { font-size: 10.5px; color: var(--dim); text-transform: uppercase; letter-spacing: .7px; }
+  .acca .item .v { font-size: 18px; font-weight: 800; }
+  .acca .hint { font-size: 11.5px; color: var(--muted); margin-left: auto; max-width: 340px; }
+
+  /* Table */
+  .tablewrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; color: var(--dim); font-size: 10.5px; text-transform: uppercase; letter-spacing: .7px;
+    padding: 11px 12px; border-bottom: 1px solid var(--border); background: var(--panel2); position: sticky; top: 0; }
+  td { padding: 10px 12px; border-bottom: 1px solid #16203299; color: var(--muted); white-space: nowrap; }
+  tr:last-child td { border-bottom: none; }
+  tr.picked td { background: #6366f112; }
+  tr.picked td:first-child { border-left: 3px solid var(--accent); }
+  td .teams { color: var(--text); font-weight: 600; }
+  .probbar { display: inline-block; height: 5px; border-radius: 99px; background: var(--accent2); vertical-align: middle; margin-right: 6px; }
+
+  /* Model */
+  .modelgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+  .factorcard { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; }
+  .factorcard .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .factorcard h4 { font-size: 13.5px; }
+  .factorcard .w { font-size: 11px; font-weight: 700; color: var(--accent2); background: var(--chip); padding: 3px 8px; border-radius: 999px; }
+  .factorcard p { font-size: 12px; color: var(--muted); }
+
+  .empty { text-align: center; padding: 46px 20px; color: var(--muted); background: var(--panel);
+    border: 1px dashed var(--border); border-radius: 16px; }
+  .empty .big { font-size: 34px; margin-bottom: 8px; }
+  footer { margin-top: 34px; color: var(--dim); font-size: 11.5px; text-align: center; }
+  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(80px);
+    background: var(--panel2); border: 1px solid var(--border); color: var(--text); padding: 10px 18px;
+    border-radius: 12px; font-size: 13px; opacity: 0; transition: all .3s ease; pointer-events: none; z-index: 50; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .scanline { height: 3px; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--accent2), var(--accent));
+    background-size: 200% 100%; animation: slide 1.2s linear infinite; width: 0; transition: width .3s; margin-bottom: 16px; }
+  .scanline.on { width: 100%; }
+  @keyframes slide { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+  @media (max-width: 720px) {
+    .riskbox { margin-left: 0; width: 100%; }
+    .acca .hint { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="scanline" id="scanline"></div>
+
+  <header>
+    <div class="logo">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+        <path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4L12 2z" fill="#fff"/>
+      </svg>
+    </div>
+    <div class="title">
+      <h1>AI <span>Rollover Intelligence</span></h1>
+      <p>Automatic fixture scanning · explainable top-3 daily selections</p>
+    </div>
+    <span class="badge demo" id="modeBadge">DEMO DATA</span>
+    <span class="badge" id="scanBadge">last scan —</span>
+    <div class="spacer"></div>
+    <button onclick="toggleSettings()">⚙ Settings</button>
+    <button class="primary" onclick="forceScan()">⟳ Scan now</button>
+  </header>
+
+  <div class="settings" id="settingsPanel">
+    <h3>Data source — football-data.org</h3>
+    <p>Live mode activates instantly when a token is saved (free registration takes ~1 min). Without a token the engine runs on deterministic demo fixtures so every feature stays testable.
+       Get a token at <b>football-data.org/client/register</b> and paste it below.</p>
+    <div class="row">
+      <input type="password" id="tokenInput" placeholder="Paste your X-Auth-Token here…">
+      <button class="primary" onclick="saveToken()">Save token</button>
+      <button onclick="clearToken()">Use demo data</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <input type="password" id="pinInput" placeholder="New access PIN (min 4 chars)…">
+      <button onclick="savePin()">Update PIN</button>
+      <button onclick="logout()">⎋ Sign out</button>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="datenav">
+      <button onclick="shiftDate(-1)">◀</button>
+      <div class="label" id="dateLabel">—</div>
+      <button onclick="shiftDate(1)">▶</button>
+      <button onclick="goToday()">Today</button>
+    </div>
+    <div class="riskbox">
+      <label>Conservative</label>
+      <input type="range" id="risk" min="0" max="100" value="35" oninput="onRisk(this.value)">
+      <label>Aggressive</label>
+      <div class="riskval" id="riskLabel">Risk 35%</div>
+    </div>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <h2>🏆 Top 3 selections <span class="note" id="thrNote"></span><div class="line"></div></h2>
+  <div class="picks" id="picks"></div>
+  <div class="acca" id="acca" style="display:none"></div>
+
+  <h2>🔍 Scanned fixtures <span class="note" id="scanNote"></span><div class="line"></div></h2>
+  <div class="tablewrap">
+    <table>
+      <thead><tr>
+        <th>Kickoff (WAT)</th><th>Match</th><th>Competition</th>
+        <th>Home</th><th>Draw</th><th>Away</th>
+        <th>Top selection</th><th>Conf.</th><th>Model edge</th>
+      </tr></thead>
+      <tbody id="fixtureRows"></tbody>
+    </table>
+  </div>
+
+  <h2>🧠 How the model decides <span class="note">weighted factors · transparent scoring · tunable risk</span><div class="line"></div></h2>
+  <div class="modelgrid" id="modelGrid"></div>
+
+  <footer>
+    AI Rollover Intelligence · Six-factor explainable model · Probabilities are model estimates, not guarantees —
+    always stake responsibly. Demo data is synthetic and clearly labelled.
+  </footer>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const state = { date: null, risk: 0.35, mode: "demo", busy: false };
+
+function fmtKick(iso) {
+  const d = new Date(iso);
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Lagos", weekday: "short", day: "numeric", month: "short",
+    hour: "2-digit", minute: "2-digit"
+  }).format(d);
+}
+function fmtDateLabel(s) {
+  const d = new Date(s + "T12:00:00Z");
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Lagos", weekday: "long", day: "numeric", month: "long", year: "numeric"
+  }).format(d);
+}
+function pct(x) { return (x * 100).toFixed(1) + "%"; }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 2600);
+}
+function busy(on) {
+  state.busy = on;
+  document.getElementById("scanline").classList.toggle("on", on);
+}
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  if (r.status === 401) { location.reload(); throw new Error("Sign in required"); }
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.json();
+}
+
+function shiftDate(delta) {
+  const d = new Date(state.date + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + delta);
+  state.date = d.toISOString().slice(0, 10);
+  loadAll();
+}
+function goToday() {
+  state.date = null; loadAll();
+}
+function onRisk(v) {
+  state.risk = v / 100;
+  document.getElementById("riskLabel").textContent = "Risk " + v + "%";
+  clearTimeout(window._riskT);
+  window._riskT = setTimeout(loadAll, 250);
+}
+function toggleSettings() {
+  document.getElementById("settingsPanel").classList.toggle("open");
+}
+async function saveToken() {
+  const token = document.getElementById("tokenInput").value.trim();
+  if (!token) { toast("Paste a token first"); return; }
+  busy(true);
+  try {
+    const r = await api("/api/settings", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ api_token: token })
+    });
+    toast(r.mode === "live" ? "✓ Live data connected" : "Token saved");
+    document.getElementById("tokenInput").value = "";
+    await loadAll();
+  } catch (e) { toast("✗ " + e.message); }
+  busy(false);
+}
+async function clearToken() {
+  busy(true);
+  await api("/api/settings", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ api_token: "" })
+  });
+  toast("Switched to demo data");
+  await loadAll();
+  busy(false);
+}
+async function savePin() {
+  const pin = document.getElementById("pinInput").value.trim();
+  if (pin.length < 4) { toast("PIN must be at least 4 characters"); return; }
+  try {
+    await api("/api/settings", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pin })
+    });
+    document.getElementById("pinInput").value = "";
+    toast("✓ Access PIN updated");
+  } catch (e) { toast("✗ " + e.message); }
+}
+async function logout() {
+  await fetch("/api/logout", { method: "POST" });
+  location.reload();
+}
+async function forceScan() {
+  busy(true);
+  try {
+    const q = new URLSearchParams({ risk: state.risk });
+    if (state.date) q.set("date", state.date);
+    await api("/api/scan?" + q.toString(), { method: "POST" });
+    toast("✓ Scan complete");
+    await loadAll();
+  } catch (e) { toast("✗ " + e.message); }
+  busy(false);
+}
+
+function confRing(p) {
+  const r = 22, c = 2 * Math.PI * r, off = c * (1 - p);
+  const color = p >= 0.7 ? "#34d399" : p >= 0.55 ? "#fbbf24" : "#fb7185";
+  return `<svg class="ring" viewBox="0 0 52 52">
+    <circle cx="26" cy="26" r="${r}" fill="none" stroke="#1f2a3d" stroke-width="5"/>
+    <circle cx="26" cy="26" r="${r}" fill="none" stroke="${color}" stroke-width="5"
+      stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${off}"
+      transform="rotate(-90 26 26)"/>
+    <text x="26" y="30" text-anchor="middle">${Math.round(p * 100)}%</text>
+  </svg>`;
+}
+
+function factorBars(factors) {
+  return `<div class="factors">` + factors.map(f => {
+    const mag = Math.min(50, Math.abs(f.edge) * 160);
+    const pos = f.edge >= 0;
+    return `<div class="frow">
+      <div class="fname">${esc(f.label)}</div>
+      <div class="fbar"><i class="${pos ? "pos" : "neg"}" style="width:${mag}%"></i></div>
+      <div class="fval ${pos ? "pos" : "neg"}">${pos ? "+" : ""}${(f.edge * 100).toFixed(0)}</div>
+    </div>`;
+  }).join("") + `</div>`;
+}
+
+function renderPicks(data) {
+  const el = document.getElementById("picks");
+  if (!data.picks || !data.picks.length) {
+    el.innerHTML = `<div class="empty" style="grid-column:1/-1">
+      <div class="big">🗓️</div><div>No fixtures scanned for this date.</div>
+      <div style="font-size:12px;margin-top:6px">Try another date — the scanner works day by day.</div></div>`;
+    document.getElementById("acca").style.display = "none";
+    return;
+  }
+  el.innerHTML = data.picks.map(p => `
+    <div class="pick ${p.rank === 1 ? "rank1" : ""}">
+      <div class="rank">#${p.rank}</div>
+      <div class="comp">${esc(p.competition.name)}</div>
+      <div class="kick">⏱ ${fmtKick(p.utc_date)} WAT${p.market.startsWith("DC") ? " · double chance" : ""}</div>
+      <div class="match">${esc(p.home)}<span class="vs">vs</span>${esc(p.away)}</div>
+      <div class="selrow">
+        <div class="sel">${esc(p.selection)}</div>
+        <div class="conf">${confRing(p.confidence)}</div>
+        <div>
+          <div class="odds">Implied odds <b>${p.implied_odds.toFixed(2)}</b></div>
+          <div class="edge-badge ${p.model_edge >= 0 ? "up" : "down"}">
+            model edge ${p.model_edge >= 0 ? "+" : ""}${(p.model_edge * 100).toFixed(1)}% vs consensus
+          </div>
+        </div>
+      </div>
+      ${factorBars(p.factors)}
+      <div class="narr">${esc(p.narrative)}</div>
+      <div class="alts">
+        <span class="altchip">pick score <b>${p.pick_score.toFixed(3)}</b></span>
+        ${p.alt_markets.map(m => `<span class="altchip">${esc(m.label)} · ${pct(m.prob)}</span>`).join("")}
+      </div>
+    </div>`).join("");
+
+  const a = data.acca;
+  const el2 = document.getElementById("acca");
+  if (a && a.legs === 3) {
+    el2.style.display = "flex";
+    el2.innerHTML = `
+      <div class="item"><div class="k">3-fold combined confidence</div><div class="v" style="color:var(--good)">${pct(a.combined_confidence)}</div></div>
+      <div class="item"><div class="k">Combined implied odds</div><div class="v">${a.implied_odds.toFixed(2)}</div></div>
+      <div class="item"><div class="k">Rollover streak target</div><div class="v">×${(Math.pow(a.implied_odds, 3)).toFixed(2)} <span style="font-size:11px;color:var(--dim)">in 3 days</span></div></div>
+      <div class="hint">Run all three as one accumulator, or chain them as sequential single stakes — confidence is the model's estimated hit probability of the full slip.</div>`;
+  } else el2.style.display = "none";
+}
+
+function renderFixtures(rows) {
+  const tb = document.getElementById("fixtureRows");
+  if (!rows.length) {
+    tb.innerHTML = `<tr><td colspan="9" style="text-align:center;padding:26px">No fixtures on this date.</td></tr>`;
+    return;
+  }
+  tb.innerHTML = rows.map(r => {
+    const p = r.probabilities;
+    return `<tr class="${r.picked ? "picked" : ""}">
+      <td>${fmtKick(r.utc_date)}</td>
+      <td><span class="teams">${esc(r.home)}</span> vs <span class="teams">${esc(r.away)}</span></td>
+      <td>${esc(r.competition)}</td>
+      <td><span class="probbar" style="width:${p.home * 60}px"></span>${pct(p.home)}</td>
+      <td><span class="probbar" style="width:${p.draw * 60}px;background:#fbbf24"></span>${pct(p.draw)}</td>
+      <td><span class="probbar" style="width:${p.away * 60}px;background:#fb7185"></span>${pct(p.away)}</td>
+      <td>${esc(r.top_selection)}${r.picked ? ' 🏆' : ""}</td>
+      <td><b style="color:var(--text)">${pct(r.confidence)}</b></td>
+      <td><span class="edge-badge ${r.model_edge >= 0 ? "up" : "down"}">${r.model_edge >= 0 ? "+" : ""}${(r.model_edge * 100).toFixed(1)}%</span></td>
+    </tr>`;
+  }).join("");
+}
+
+function renderStats(data) {
+  const el = document.getElementById("stats");
+  const items = [
+    { k: "Fixtures scanned", v: data.scanned_fixtures, s: (data.competitions || []).length + " competitions" },
+    { k: "Data source", v: data.mode === "live" ? "Live API" : "Demo data", s: data.provider_label || (data.mode === "live" ? "live feed" : "deterministic synthetic set") },
+    { k: "Confidence threshold", v: pct(data.threshold ?? 0), s: "risk " + Math.round((data.risk ?? 0) * 100) + "% · " + (data.speculative ? "relaxed for coverage" : "strict") },
+    { k: "Model", v: "6-factor", s: "explainable weighted composite" },
+  ];
+  el.innerHTML = items.map(i => `<div class="stat">
+    <div class="k">${i.k}</div><div class="v">${i.v}</div><div class="s">${esc(i.s)}</div>
+  </div>`).join("");
+  document.getElementById("thrNote").textContent =
+    `min confidence ${pct(data.threshold ?? 0)} · risk ${Math.round((data.risk ?? 0) * 100)}%`;
+  document.getElementById("scanNote").textContent =
+    `${data.scanned_fixtures || 0} fixtures · ${(data.competitions || []).join(", ") || "—"}`;
+}
+
+function renderModel(factors) {
+  document.getElementById("modelGrid").innerHTML = factors.map(f => `
+    <div class="factorcard">
+      <div class="top"><h4>${esc(f.label)}</h4><div class="w">weight ${(f.weight * 100).toFixed(0)}%</div></div>
+      <p>${esc(f.description)}</p>
+    </div>`).join("");
+}
+
+async function loadAll() {
+  busy(true);
+  try {
+    const q = new URLSearchParams({ risk: state.risk });
+    if (state.date) q.set("date", state.date);
+    const data = await api("/api/picks?" + q.toString());
+    state.mode = data.mode;
+    if (!state.date) state.date = data.date;
+    document.getElementById("dateLabel").textContent = fmtDateLabel(state.date);
+
+    const badge = document.getElementById("modeBadge");
+    badge.textContent = data.mode === "live" ? "LIVE DATA" : "DEMO DATA";
+    badge.className = "badge " + (data.mode === "live" ? "live" : "demo");
+    document.getElementById("scanBadge").textContent =
+      "last scan " + (data.last_scan
+        ? new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit" }).format(new Date(data.last_scan)) + " WAT"
+        : "—");
+
+    renderStats(data);
+    renderPicks(data);
+    renderModel(data.factors || []);
+
+    const fx = await api("/api/fixtures?" + q.toString());
+    renderFixtures(fx.fixtures || []);
+  } catch (e) {
+    toast("✗ " + e.message);
+  }
+  busy(false);
+}
+
+loadAll();
+setInterval(loadAll, 5 * 60 * 1000);
+</script>
+</body>
+</html>
