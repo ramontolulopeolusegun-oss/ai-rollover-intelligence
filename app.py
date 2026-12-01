@@ -32,7 +32,7 @@ TZ = ZoneInfo("Africa/Lagos")
 
 DEFAULT_SETTINGS = {"api_token": "", "risk": 0.35, "pin": "rollover"}
 LOGIN_HTML = os.path.join(ROOT, "static", "login.html")
-OPEN_PATHS = {"/api/login", "/healthz"}
+OPEN_PATHS = {"/api/login", "/healthz", "/health"}
 SESSION_COOKIE = "ri_session"
 SESSION_TTL = 30 * 86400
 
@@ -257,6 +257,11 @@ class SettingsIn(BaseModel):
 
 class LoginIn(BaseModel):
     pin: str
+
+
+@app.get("/health")
+def health() -> dict:
+    return {"ok": True}
 
 
 @app.get("/healthz")
